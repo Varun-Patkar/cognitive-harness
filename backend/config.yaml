@@ -1,0 +1,52 @@
+# Persistent Cognitive Harness configuration.
+# Nothing here is baked into code; the harness reads this at boot and on reload.
+
+lmstudio:
+  base_url: "http://localhost:1234"
+  api_key: ""                 # LM Studio accepts an empty key
+  request_timeout_s: 180
+  # The context length you configured when loading the model in LM Studio.
+  # The harness never trusts the model's advertised maximum, only this number.
+  context_length: 16384
+  # Optional hints for the dashboard's model selector. Discovery is always live.
+  preferred_chat_model: "qwen3.5-9b-uncensored-hauhaucs-aggressive"
+  preferred_embed_model: "text-embedding-nomic-embed-text-v1.5@q8_0"
+  # Qwen3.5 reasoning cannot be turned off over the API; it is captured separately and
+  # never re-injected into context. This is a cap on that thinking, not a guaranteed spend.
+  reasoning_token_reserve: 900
+
+budget:
+  compress_at: 0.65           # fraction of context that triggers digest compression
+  rollover_at: 0.85           # fraction that forces a new subsession
+  refuse_at: 0.95             # hard ceiling; the harness refuses rather than truncating
+  # Fraction of the context window reserved for the model's own reply.
+  reply_reserve: 0.15
+  max_tokens_per_hour: 250000 # global governor; sleeps everything when exceeded
+
+lifecycle:
+  idle_window_minutes: 15     # ACTIVE -> IDLE_THINKING lasts this long after your last message
+  backoff_seconds: [30, 60, 120, 300]
+  active_tick_seconds: 20     # background cadence while you are actively talking
+  max_inflight: 1             # LM Studio serialises anyway; never exceed this
+
+memory:
+  decay_per_tick: 0.02
+  spread_factor: 0.4
+  spread_depth: 2
+  retrieve_relevant: 3
+  retrieve_weak: 1            # the deliberately weak link that enables serendipity
+  retrieve_random: 1
+  weak_similarity_band: [0.15, 0.45]
+  max_memories_returned: 8
+
+scratchpad:
+  max_notes: 200
+  max_note_bytes: 8000
+
+server:
+  host: "127.0.0.1"
+  port: 8420
+
+storage:
+  db_path: "data/harness.db"
+  archive_dir: "archive"

@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Harness state — the agent's memory. Never commit; never share.
+backend/data/
+backend/archive/
+
+# Personal source material for the idea; not part of the project.
+conv.json
+
+# Node
+node_modules/
+dashboard/dist/
