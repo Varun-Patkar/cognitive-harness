@@ -37,7 +37,6 @@ export function ControlBar({ state, connected, onChanged }) {
         <span className={`pill ${paused ? 'paused' : harness.lifecycle_mode}`}>
           {paused ? 'PAUSED' : harness.lifecycle_mode ?? '—'}
         </span>
-        <span className="pill">gen {harness.generation ?? '—'}</span>
         <span className="pill">{connected ? 'mirror live' : 'mirror offline'}</span>
         <span className="pill">
           {(state?.tokens_this_hour ?? 0).toLocaleString()} / {(state?.token_ceiling_per_hour ?? 0).toLocaleString()} tok/h

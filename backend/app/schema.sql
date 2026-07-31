@@ -107,15 +107,45 @@ CREATE TABLE IF NOT EXISTS memories (
 CREATE INDEX IF NOT EXISTS idx_memories_activation ON memories(activation DESC);
 
 
-CREATE TABLE IF NOT EXISTS associations (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    from_id     INTEGER NOT NULL REFERENCES memories(id),
-    to_id       INTEGER NOT NULL REFERENCES memories(id),
-    weight      REAL    NOT NULL DEFAULT 0.5,
-    created_at  TEXT    NOT NULL,
-    UNIQUE (from_id, to_id)
+-- The concept graph. Nodes are named things the agent has actually thought about
+-- ("Varun", "self-reasoning"), not paragraphs of its own prose. Associations happen
+-- between nodes, which is what keeps them concrete and cheap to put in a prompt.
+CREATE TABLE IF NOT EXISTS concepts (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    label             TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+    kind              TEXT    NOT NULL DEFAULT 'concept',  -- concept | person | artifact | question | feeling
+    activation        REAL    NOT NULL DEFAULT 1.0,
+    mentions          INTEGER NOT NULL DEFAULT 1,
+    last_activated_at TEXT,
+    created_at        TEXT    NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_assoc_from ON associations(from_id);
+CREATE INDEX IF NOT EXISTS idx_concepts_activation ON concepts(activation DESC);
+
+
+-- A typed, weighted, directed edge. The relation label is what makes the graph
+-- readable: "Varun --named--> JARVIS" says something; an untyped link does not.
+CREATE TABLE IF NOT EXISTS edges (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    from_id         INTEGER NOT NULL REFERENCES concepts(id),
+    to_id           INTEGER NOT NULL REFERENCES concepts(id),
+    relation        TEXT    NOT NULL DEFAULT 'relates to',
+    weight          REAL    NOT NULL DEFAULT 0.5,
+    source_event_id INTEGER,
+    created_at      TEXT    NOT NULL,
+    updated_at      TEXT    NOT NULL,
+    UNIQUE (from_id, to_id, relation)
+);
+CREATE INDEX IF NOT EXISTS idx_edges_from ON edges(from_id);
+CREATE INDEX IF NOT EXISTS idx_edges_to ON edges(to_id);
+
+
+-- Which concepts a given memory is about. Retrieval walks memory -> concept -> edge.
+CREATE TABLE IF NOT EXISTS memory_concepts (
+    memory_id  INTEGER NOT NULL REFERENCES memories(id),
+    concept_id INTEGER NOT NULL REFERENCES concepts(id),
+    PRIMARY KEY (memory_id, concept_id)
+);
+CREATE INDEX IF NOT EXISTS idx_memconcept_concept ON memory_concepts(concept_id);
 
 
 -- Versioned models: every revision is kept so the dashboard can show drift over time.

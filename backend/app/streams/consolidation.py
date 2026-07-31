@@ -58,12 +58,14 @@ class ConsolidationStream(Stream):
         if parsed["worth_storing"] and parsed["novelty"] >= 0.5 and parsed["usefulness"] >= 0.4:
             await self.ctx.memory.store(
                 parsed["connection"], kind="semantic", importance=parsed["novelty"],
-                source_event_id=event.id, associate_with=source_ids,
+                source_event_id=event.id, concepts=parsed["concepts"], links=parsed["links"],
             )
+        else:
+            await self.ctx.graph.ingest(parsed["concepts"], parsed["links"], source_event_id=event.id)
         if parsed["opens_question"]:
             await self.ctx.memory.store(
                 parsed["opens_question"], kind="question", importance=0.6,
-                source_event_id=event.id, associate_with=source_ids,
+                source_event_id=event.id, concepts=parsed["concepts"],
             )
         return {"event_id": event.id, **parsed}
 

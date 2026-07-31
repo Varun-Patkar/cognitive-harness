@@ -79,9 +79,11 @@ select, input, textarea {
 
 .body { flex: 1; display: flex; min-height: 0; }
 .left { flex: 1.05; display: flex; flex-direction: column; min-width: 420px; border-right: 1px solid var(--line); }
+/* The activity ticker takes a share of the column rather than growing forever. */
+.left > .panel { flex: 0 1 auto; max-height: 30%; }
 .right { flex: 1.55; display: flex; flex-direction: column; min-width: 0; }
 
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 .panel > header {
   display: flex; align-items: center; gap: 8px;
   padding: 6px 10px;
@@ -105,8 +107,19 @@ select, input, textarea {
 .composer { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
 .composer textarea { flex: 1; resize: none; height: 62px; }
 
-.streams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; overflow-y: auto; flex: 1; }
-.stream-events { max-height: 260px; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; }
+/* Rows share the leftover height, so panes only scroll internally when their own
+   content overflows — never because of an arbitrary fixed height. */
+.streams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: minmax(180px, 1fr);
+  gap: 10px;
+  padding: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.stream-events { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; }
 
 .event { border-left: 2px solid var(--line); padding: 2px 0 2px 8px; }
 .event .meta { font-family: var(--mono); font-size: 10px; color: var(--dim); display: flex; gap: 7px; align-items: center; }
@@ -124,11 +137,19 @@ select, input, textarea {
 .meter .fill.hot { background: var(--danger); }
 .meter .mark { position: absolute; top: -2px; bottom: -2px; width: 1px; background: #4a505c; }
 
-.ticker { max-height: 190px; overflow-y: auto; padding: 8px 10px; font-family: var(--mono); font-size: 11px; }
+.ticker { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; font-family: var(--mono); font-size: 11px; }
 .ticker div { color: var(--dim); padding: 1px 0; }
 
-.scroll { overflow-y: auto; padding: 12px; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }
 pre.json { font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; margin: 0; color: #b9c0cc; }
+
+.graph-tab { flex: 1; min-height: 0; display: flex; padding: 10px; }
+.graph-panel { flex: 1; min-height: 0; }
+.graph-canvas { flex: 1; min-height: 0; overflow: hidden; }
+.graph-canvas svg { width: 100%; height: 100%; display: block; }
+.graph-canvas circle { cursor: default; }
+.node-label { font-family: var(--mono); font-size: 10px; fill: var(--text); pointer-events: none; }
+.edge-label { font-family: var(--mono); font-size: 8.5px; fill: var(--dim); pointer-events: none; }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .rowgap { display: flex; flex-direction: column; gap: 10px; }

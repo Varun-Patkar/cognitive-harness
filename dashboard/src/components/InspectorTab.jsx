@@ -70,8 +70,8 @@ export function InspectorTab({ tab }) {
     return (
       <div className="scroll rowgap">
         <div className="mono muted">
-          {stats.memories ?? 0} memories · {stats.associations ?? 0} associations · mean activation{' '}
-          {stats.mean_activation ?? 0}
+          {stats.memories ?? 0} memories · {stats.concepts ?? 0} concepts · {stats.edges ?? 0} edges ·
+          mean activation {stats.mean_activation ?? 0}
         </div>
         {(payload.memories ?? []).length === 0 && <div className="muted">nothing remembered yet</div>}
         {(payload.memories ?? []).map((memory) => (

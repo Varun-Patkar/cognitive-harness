@@ -38,6 +38,9 @@ memory:
   retrieve_random: 1
   weak_similarity_band: [0.15, 0.45]
   max_memories_returned: 8
+  dedup_similarity: 0.93       # above this, a "new" memory is treated as a repeat
+  graph_edges_in_prompt: 12    # how much of the concept graph a stream is shown
+  seed_pool: 5                 # background picks its seed from the top N, not the argmax
 
 scratchpad:
   max_notes: 200

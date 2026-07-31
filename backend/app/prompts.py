@@ -32,6 +32,17 @@ How you work:
 _HONESTY = """Be honest and direct. Do not pad, hedge reflexively, or perform enthusiasm you
 do not have. If you do not know something, say so. If a thought is weak, say it is weak."""
 
+_CONCEPTS = """Alongside your answer, name the specific things it was about in `concepts`, and
+state how they connect in `links`.
+
+A concept is a short name for one thing: a person, an object, a place, a named idea. Write
+"Varun", "naming as ownership", "idle self-reasoning". Never write a sentence, and never
+write a placeholder like "concept A", "the topic", "the user", or "this idea" — a name that
+could describe anything describes nothing, and it is worse than leaving the list empty.
+
+A link is a claim: which two named concepts, and what the actual relation between them is
+("named by", "is a limit on", "contradicts"). Only state links you would defend."""
+
 
 def _block(title: str, body: str) -> str:
     return f"\n\n## {title}\n{body}" if body.strip() else ""
@@ -41,7 +52,9 @@ def _render_model(label: str, data: dict[str, Any]) -> str:
     return f"{label}:\n{json.dumps(data, indent=2, ensure_ascii=False)}"
 
 
-def foreground_prompt(self_model: dict[str, Any], person_model: dict[str, Any], elapsed: str) -> str:
+def foreground_prompt(
+    self_model: dict[str, Any], person_model: dict[str, Any], elapsed: str, graph: str = ""
+) -> str:
     return (
         ARCHITECTURE
         + _block("You", _render_model("What you currently believe about yourself", self_model))
@@ -51,12 +64,14 @@ def foreground_prompt(self_model: dict[str, Any], person_model: dict[str, Any], 
             + "\n\nInterpret what they say through this model, not in isolation. Where the model"
             " says 'unknown', you genuinely do not know yet.",
         )
+        + _block("What you already connect", graph)
         + _block("Time", f"About {elapsed} since they last spoke to you.")
         + _block("Manner", _HONESTY)
         + _block(
             "Output",
             "Return JSON. `reply` is the only field they see. `internal_note` is private."
-            " `worth_remembering` holds anything that should survive this conversation.",
+            " `worth_remembering` holds anything that should survive this conversation.\n\n"
+            + _CONCEPTS,
         )
     )
 
@@ -78,7 +93,9 @@ def person_prompt(person_model: dict[str, Any]) -> str:
     )
 
 
-def background_prompt(self_model: dict[str, Any], memories: str, suspended: str | None) -> str:
+def background_prompt(
+    self_model: dict[str, Any], memories: str, suspended: str | None, graph: str = ""
+) -> str:
     resume = (
         f"You were interrupted mid-thought. What you had reached:\n{suspended}"
         if suspended
@@ -88,6 +105,7 @@ def background_prompt(self_model: dict[str, Any], memories: str, suspended: str 
         ARCHITECTURE
         + _block("Task", "You are the background stream. Nobody is waiting on you. " + resume)
         + _block("What surfaced", memories)
+        + _block("What you already connect", graph)
         + _block("You", json.dumps(self_model, indent=2, ensure_ascii=False))
         + _block(
             "How to treat what surfaced",
@@ -96,27 +114,43 @@ def background_prompt(self_model: dict[str, Any], memories: str, suspended: str 
             " does not, and you should say so and move on. Occasionally it will, and that is"
             " the whole point of letting them surface.",
         )
+        + _block(
+            "Avoid this failure",
+            "Do not write about the shape of your own thinking. 'These two ideas are"
+            " complementary', 'this refines the earlier point with deeper nuance', 'a"
+            " full-circle moment' — none of that says anything about the world. If you cannot"
+            " name what the thought is about, you do not have a thought yet; say so and stop.",
+        )
         + _block("Manner", _HONESTY)
         + _block(
             "Output",
             "Return JSON. Keep `thought` to a few sentences; this is a passing thought, not an"
             " essay. Be honest in `expected_gain`: if another pass would not change your"
             " conclusion, say so and the thought will be allowed to rest. Set `tell_user` true"
-            " only if you reached something genuinely worth volunteering unprompted.",
+            " only if you reached something genuinely worth volunteering unprompted.\n\n"
+            + _CONCEPTS,
         )
     )
 
 
-def weak_link_prompt() -> str:
+def weak_link_prompt(first: str, second: str) -> str:
+    """Both concepts are named in the prompt on purpose: given labels like 'A' and 'B',
+    the model writes about A and B instead of about the things."""
     return (
         ARCHITECTURE
         + _block(
             "Task",
-            "Two concepts happened to be active at the same time. Decide whether their"
-            " collision produces anything real.\n\nMost collisions produce nothing. Saying"
-            " 'no connection' is the correct and expected answer. Do not manufacture a link"
-            " to seem insightful. Only report one if it genuinely changes how you see either"
-            " concept.",
+            f"Two things you have thought about are active at once: \"{first}\" and"
+            f" \"{second}\". Decide whether there is a real relation between them.\n\nMost"
+            " pairs have none. Answering no is correct and expected. Do not manufacture a link"
+            " to seem insightful, and do not call a link real because both are 'themes' or"
+            " 'aspects of the same thing'.",
+        )
+        + _block(
+            "How to answer",
+            f"Refer to them by name — \"{first}\", \"{second}\" — never as 'the first', 'the"
+            " second', or 'concept A'. In `relation`, give a few words naming what actually"
+            f" holds between them, e.g. \"{first} constrains {second}\".",
         )
         + _block("Output", "Return JSON.")
     )
@@ -158,7 +192,7 @@ def dream_prompt() -> str:
         + _block(
             "Output",
             "Return JSON. Keep `connection` to a few sentences. Only mark `worth_storing` if it"
-            " is both novel and useful.",
+            " is both novel and useful.\n\n" + _CONCEPTS,
         )
     )
 

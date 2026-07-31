@@ -27,12 +27,35 @@ _NUM = {"type": "number"}
 _STR_LIST = {"type": "array", "items": {"type": "string"}}
 _INT_LIST = {"type": "array", "items": {"type": "integer"}}
 
+# Concepts and links are extracted from the same call that produced the thought, so the
+# graph costs no extra inference. `concepts` are short proper names for things, never
+# sentences; `links` are the claims that connect two of them.
+_CONCEPT_LIST = {
+    **_STR_LIST,
+    "description": "2-5 short names for the specific things this is about, e.g. 'Varun',"
+                   " 'naming as ownership'. Never a sentence, never a placeholder.",
+}
+_LINK_LIST = {
+    "type": "array",
+    "items": _obj(
+        {
+            "from": {**_STR, "description": "A concept name."},
+            "to": {**_STR, "description": "Another concept name."},
+            "relation": {**_STR, "description": "A few words naming the actual relation."},
+        },
+        ["from", "to", "relation"],
+    ),
+    "description": "Concrete claims connecting two named concepts.",
+}
+
 
 FOREGROUND_SCHEMA: Schema = _obj(
     {
         "reply": {**_STR, "description": "What you say to the person. This is the only part they see."},
         "internal_note": {**_STR, "description": "A private observation about this exchange."},
         "worth_remembering": {**_STR_LIST, "description": "Facts worth keeping long-term."},
+        "concepts": _CONCEPT_LIST,
+        "links": _LINK_LIST,
         "confidence": _NUM,
     },
     ["reply"],
@@ -43,6 +66,8 @@ BACKGROUND_SCHEMA: Schema = _obj(
         "thought": _STR,
         "kind": {"type": "string", "enum": ["continuation", "association", "question", "insight", "dead_end"]},
         "builds_on": _INT_LIST,
+        "concepts": _CONCEPT_LIST,
+        "links": _LINK_LIST,
         "novelty": _NUM,
         "worth_pursuing": _BOOL,
         "expected_gain": {**_NUM, "description": "0-1: how much another pass would change your conclusion."},
@@ -56,6 +81,7 @@ WEAK_LINK_SCHEMA: Schema = _obj(
     {
         "connection_found": _BOOL,
         "connection": {**_STR, "description": "Empty when no real connection exists."},
+        "relation": {**_STR, "description": "A few words naming the relation, if one exists."},
         "novelty": _NUM,
         "worth_storing": _BOOL,
     },
@@ -97,6 +123,8 @@ SELF_SCHEMA: Schema = _obj(
 DREAM_SCHEMA: Schema = _obj(
     {
         "connection": _STR,
+        "concepts": _CONCEPT_LIST,
+        "links": _LINK_LIST,
         "novelty": _NUM,
         "usefulness": _NUM,
         "worth_storing": _BOOL,
@@ -184,14 +212,43 @@ def as_int_list(value: Any) -> list[int]:
     return out
 
 
+MAX_CONCEPTS = 6
+MAX_LINKS = 6
+
+
+def as_concepts(value: Any) -> list[str]:
+    """Concept names only. Anything sentence-shaped is prose that leaked into the field."""
+    out: list[str] = []
+    for item in as_str_list(value):
+        name = item.strip(" .,:;\"'")
+        if 1 < len(name) <= 60 and len(name.split()) <= 6:
+            out.append(name)
+    return out[:MAX_CONCEPTS]
+
+
+def as_links(value: Any) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    for item in value if isinstance(value, list) else []:
+        if not isinstance(item, dict):
+            continue
+        source, target = as_str(item.get("from"))[:60], as_str(item.get("to"))[:60]
+        relation = as_str(item.get("relation"), "relates to")[:40] or "relates to"
+        if source and target and source.lower() != target.lower():
+            out.append({"from": source, "to": target, "relation": relation})
+    return out[:MAX_LINKS]
+
+
 def coerce_foreground(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         # Model ignored the schema and just talked; treat the whole output as the reply.
-        return {"reply": as_str(raw), "internal_note": "", "worth_remembering": [], "confidence": 0.5}
+        return {"reply": as_str(raw), "internal_note": "", "worth_remembering": [],
+                "concepts": [], "links": [], "confidence": 0.5}
     return {
         "reply": as_str(raw.get("reply")),
         "internal_note": as_str(raw.get("internal_note")),
         "worth_remembering": as_str_list(raw.get("worth_remembering")),
+        "concepts": as_concepts(raw.get("concepts")),
+        "links": as_links(raw.get("links")),
         "confidence": as_float(raw.get("confidence")),
     }
 
@@ -204,6 +261,8 @@ def coerce_background(raw: Any) -> dict[str, Any]:
         "thought": as_str(data.get("thought")),
         "kind": kind if kind in allowed else "continuation",
         "builds_on": as_int_list(data.get("builds_on")),
+        "concepts": as_concepts(data.get("concepts")),
+        "links": as_links(data.get("links")),
         "novelty": as_float(data.get("novelty"), 0.3),
         "worth_pursuing": as_bool(data.get("worth_pursuing")),
         "expected_gain": as_float(data.get("expected_gain"), 0.3),
@@ -217,6 +276,7 @@ def coerce_weak_link(raw: Any) -> dict[str, Any]:
     return {
         "connection_found": as_bool(data.get("connection_found")),
         "connection": as_str(data.get("connection")),
+        "relation": as_str(data.get("relation"), "relates to")[:40] or "relates to",
         "novelty": as_float(data.get("novelty"), 0.2),
         "worth_storing": as_bool(data.get("worth_storing")),
     }
@@ -254,6 +314,8 @@ def coerce_dream(raw: Any) -> dict[str, Any]:
     data = raw if isinstance(raw, dict) else {}
     return {
         "connection": as_str(data.get("connection")),
+        "concepts": as_concepts(data.get("concepts")),
+        "links": as_links(data.get("links")),
         "novelty": as_float(data.get("novelty"), 0.3),
         "usefulness": as_float(data.get("usefulness"), 0.3),
         "worth_storing": as_bool(data.get("worth_storing")),

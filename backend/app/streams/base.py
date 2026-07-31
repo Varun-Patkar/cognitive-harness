@@ -183,6 +183,49 @@ class Stream:
 
     # --- helpers --------------------------------------------------------------
 
+    async def probe(
+        self,
+        *,
+        system: str,
+        user: str,
+        schema: dict[str, Any] | None,
+        coerce: Callable[[Any], Any] | None = None,
+        desired_output: int = 300,
+        temperature: float = 1.0,
+    ) -> Any | None:
+        """A one-shot question that never enters the window.
+
+        Cheap side-checks (is there a link between these two things?) used to be routed
+        through `call`, which meant every throwaway probe permanently consumed context in
+        the stream that asked it. Probes are stateless by definition, so they are billed
+        to the hourly governor and then forgotten. Returns None if anything goes wrong.
+        """
+        model = self.ctx.chat_model
+        if not model:
+            return None
+        try:
+            result = await self.ctx.client.chat(
+                model=model,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                max_tokens=self.ctx.config.lmstudio.reasoning_token_reserve + desired_output,
+                temperature=temperature,
+                json_schema=schema,
+                schema_name=f"{self.name}_probe",
+            )
+        except Exception:
+            return None
+        await self.ctx.state.record_usage(
+            f"{self.name}:probe", result.model, result.prompt_tokens,
+            result.completion_tokens, result.latency_ms,
+        )
+        parsed: Any = result.content
+        if schema is not None:
+            try:
+                parsed = result.parse_json()
+            except (json.JSONDecodeError, ValueError):
+                parsed = None
+        return coerce(parsed) if coerce is not None else parsed
+
     async def _make_digest(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
         """Compress a span of this stream's own output. Bypasses `call` deliberately:
         compression must never itself trigger compression."""

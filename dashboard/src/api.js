@@ -32,6 +32,7 @@ export const api = {
   subsessions: () => request('/api/subsessions'),
   digests: () => request('/api/digests'),
   memory: (limit = 100) => request(`/api/memory?limit=${limit}`),
+  graph: (limit = 150) => request(`/api/graph?limit=${limit}`),
   notes: () => request('/api/notes'),
   selfModel: () => request('/api/self-model'),
   personModel: () => request('/api/person-model'),

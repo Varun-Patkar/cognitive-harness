@@ -49,6 +49,9 @@ class MemoryConfig:
     retrieve_random: int = 1
     weak_similarity_band: tuple[float, float] = (0.15, 0.45)
     max_memories_returned: int = 8
+    dedup_similarity: float = 0.93
+    graph_edges_in_prompt: int = 12
+    seed_pool: int = 5
 
 
 @dataclass

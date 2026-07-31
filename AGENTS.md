@@ -58,7 +58,8 @@ backend/app/
   lmstudio.py                                 client, discovery, JSON salvage
   events.py                                   cognitive events + observer bus
   context.py                                  TokenLedger, compression, rollover
-  memory.py                                   activation, spreading, retrieval mixer
+  memory.py                                   activation, retrieval mixer
+  graph.py                                    concept nodes, typed edges, spreading
   prompts.py schemas.py                       what the agent is told, what it returns
   streams/                                    one file per stream
   lifecycle via cadence.py + scheduler.py
@@ -71,7 +72,8 @@ dashboard/src/                                read-only mirror
 
 ## Conventions
 
-- Only two markdown files exist: `README.md` and this one. Do not create more.
+- Only three markdown files exist: `README.md`, `ARCHITECTURE.md`, and this one. Do not
+  create more.
 - Files stay under 500 meaningful lines; split rather than grow.
 - Timestamps are ISO-8601 UTC strings everywhere.
 - Config lives in `config.yaml`, never hardcoded.

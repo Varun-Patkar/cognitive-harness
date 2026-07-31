@@ -3,6 +3,7 @@ import { api, STREAMS } from './api';
 import { useMirror } from './useMirror';
 import { ChatPane } from './components/ChatPane';
 import { ControlBar } from './components/ControlBar';
+import { GraphView } from './components/GraphView';
 import { InspectorTab } from './components/InspectorTab';
 import { MemoryTicker } from './components/MemoryTicker';
 import { ProvenanceViewer } from './components/ProvenanceViewer';
@@ -10,6 +11,7 @@ import { StreamPane } from './components/StreamPane';
 
 const TABS = [
   ['streams', 'Streams'],
+  ['graph', 'Graph'],
   ['self', 'Self model'],
   ['person', 'Person model'],
   ['memory', 'Memory'],
@@ -183,6 +185,10 @@ export default function App() {
                   onInspect={setInspecting}
                 />
               ))}
+            </div>
+          ) : tab === 'graph' ? (
+            <div className="graph-tab">
+              <GraphView />
             </div>
           ) : (
             <InspectorTab tab={tab} />

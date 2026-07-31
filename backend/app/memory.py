@@ -14,6 +14,7 @@ import numpy as np
 
 from .config import MemoryConfig
 from .db import Database, utcnow
+from .graph import ConceptGraph
 from .lmstudio import LMStudioClient
 
 
@@ -35,10 +36,11 @@ def _cosine(a: np.ndarray, b: np.ndarray) -> float:
 
 
 class MemoryStore:
-    def __init__(self, db: Database, client: LMStudioClient, cfg: MemoryConfig) -> None:
+    def __init__(self, db: Database, client: LMStudioClient, cfg: MemoryConfig, graph: ConceptGraph) -> None:
         self.db = db
         self.client = client
         self.cfg = cfg
+        self.graph = graph
         self.embed_model: str | None = None
 
     def set_embed_model(self, model: str | None) -> None:
@@ -62,12 +64,26 @@ class MemoryStore:
         kind: str = "episodic",
         importance: float = 0.5,
         source_event_id: int | None = None,
-        associate_with: Sequence[int] = (),
+        concepts: Sequence[str] = (),
+        links: Sequence[dict[str, Any]] = (),
     ) -> int | None:
         content = content.strip()
         if not content:
             return None
         embedding = await self._embed(content)
+
+        duplicate = await self._find_duplicate(content, embedding)
+        if duplicate is not None:
+            # A restated thought is not a new memory; it is evidence the old one matters.
+            await self.db.execute(
+                "UPDATE memories SET importance = MIN(1.0, MAX(importance, ?) + 0.05),"
+                " activation = MIN(1.0, activation + 0.3), times_activated = times_activated + 1,"
+                " last_activated_at = ? WHERE id = ?",
+                (importance, utcnow(), duplicate),
+            )
+            await self.graph.ingest(concepts, links, memory_id=duplicate, source_event_id=source_event_id)
+            return duplicate
+
         now = utcnow()
         memory_id = await self.db.execute(
             """
@@ -77,20 +93,27 @@ class MemoryStore:
             """,
             (content, kind, embedding, importance, now, source_event_id, now),
         )
-        for other in associate_with:
-            await self.associate(memory_id, int(other), 0.6)
+        await self.graph.ingest(concepts, links, memory_id=memory_id, source_event_id=source_event_id)
         return memory_id
 
-    async def associate(self, from_id: int, to_id: int, weight: float = 0.5) -> None:
-        if from_id == to_id:
-            return
-        now = utcnow()
-        for a, b in ((from_id, to_id), (to_id, from_id)):
-            await self.db.execute(
-                "INSERT INTO associations (from_id, to_id, weight, created_at) VALUES (?, ?, ?, ?)"
-                " ON CONFLICT(from_id, to_id) DO UPDATE SET weight = MIN(1.0, weight + 0.1)",
-                (a, b, weight, now),
-            )
+    async def _find_duplicate(self, content: str, embedding: bytes | None) -> int | None:
+        """Near-identical restatements are the main way this store fills with noise."""
+        exact = await self.db.fetch_one(
+            "SELECT id FROM memories WHERE LOWER(TRIM(content)) = ? LIMIT 1", (content.strip().lower(),)
+        )
+        if exact is not None:
+            return int(exact["id"])
+        vector = _from_blob(embedding)
+        if vector is None:
+            return None
+        rows = await self.db.fetch_all(
+            "SELECT id, embedding FROM memories WHERE embedding IS NOT NULL ORDER BY id DESC LIMIT 200"
+        )
+        for row in rows:
+            other = _from_blob(row["embedding"])
+            if other is not None and _cosine(vector, other) >= self.cfg.dedup_similarity:
+                return int(row["id"])
+        return None
 
     # --- activation dynamics --------------------------------------------------
 
@@ -98,36 +121,21 @@ class MemoryStore:
         await self.db.execute(
             "UPDATE memories SET activation = MAX(0.0, activation - ?)", (self.cfg.decay_per_tick,)
         )
+        await self.graph.decay()
 
     async def activate(self, memory_ids: Sequence[int], amount: float = 0.5) -> None:
-        """Bump activation and let it spread outward along association edges."""
-        if not memory_ids:
+        """Bump these memories, then let activation spread through their concepts."""
+        ids = [int(m) for m in memory_ids]
+        if not ids:
             return
         now = utcnow()
-        frontier = [(int(m), amount) for m in memory_ids]
-        touched: set[int] = set()
-
-        for _ in range(self.cfg.spread_depth):
-            if not frontier:
-                break
-            next_frontier: list[tuple[int, float]] = []
-            for memory_id, strength in frontier:
-                if memory_id in touched or strength < 0.05:
-                    continue
-                touched.add(memory_id)
-                await self.db.execute(
-                    "UPDATE memories SET activation = MIN(1.0, activation + ?),"
-                    " times_activated = times_activated + 1, last_activated_at = ? WHERE id = ?",
-                    (strength, now, memory_id),
-                )
-                neighbours = await self.db.fetch_all(
-                    "SELECT to_id, weight FROM associations WHERE from_id = ?", (memory_id,)
-                )
-                for row in neighbours:
-                    next_frontier.append(
-                        (int(row["to_id"]), strength * self.cfg.spread_factor * float(row["weight"]))
-                    )
-            frontier = next_frontier
+        for memory_id in ids:
+            await self.db.execute(
+                "UPDATE memories SET activation = MIN(1.0, activation + ?),"
+                " times_activated = times_activated + 1, last_activated_at = ? WHERE id = ?",
+                (amount, now, memory_id),
+            )
+        await self.graph.activate(await self.graph.concepts_for_memories(ids), amount=amount)
 
     # --- retrieval ------------------------------------------------------------
 
@@ -211,9 +219,8 @@ class MemoryStore:
 
     async def stats(self) -> dict[str, Any]:
         total = int(await self.db.fetch_value("SELECT COUNT(*) FROM memories", default=0))
-        links = int(await self.db.fetch_value("SELECT COUNT(*) FROM associations", default=0))
         mean = float(await self.db.fetch_value("SELECT AVG(activation) FROM memories", default=0.0) or 0.0)
-        return {"memories": total, "associations": links, "mean_activation": round(mean, 3)}
+        return {"memories": total, "mean_activation": round(mean, 3), **await self.graph.stats()}
 
     async def recent(self, limit: int = 50) -> list[dict[str, Any]]:
         rows = await self.db.fetch_all(

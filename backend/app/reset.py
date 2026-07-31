@@ -20,20 +20,32 @@ from .persistence import DORMANT
 
 CONFIRM_PHRASE = "ERASE EVERYTHING"
 
+# Order matters: referencing tables must be emptied before the tables they point at,
+# or `PRAGMA foreign_keys = ON` aborts the wipe. `associations` is the pre-graph table;
+# it is listed so databases created before the concept graph can still be erased.
 _TABLES_TO_WIPE = (
     "usage_log",
     "pending_messages",
     "notes",
+    "memory_concepts",
     "associations",
+    "edges",
     "memories",
     "cognitive_events",
     "messages",
-    "digests",
+    "stream_state",
     "subsessions",
+    "digests",
+    "concepts",
     "self_model",
     "person_model",
-    "stream_state",
 )
+
+
+async def _present(ctx: Cognition, tables: tuple[str, ...]) -> list[str]:
+    rows = await ctx.db.fetch_all("SELECT name FROM sqlite_master WHERE type = 'table'")
+    existing = {str(r["name"]) for r in rows}
+    return [table for table in tables if table in existing]
 
 
 async def archive_database(ctx: Cognition) -> Path:
@@ -56,7 +68,7 @@ async def reset_agent(ctx: Cognition, confirm: str) -> dict[str, Any]:
 
     await ctx.db.execute_many(
         [
-            *[(f"DELETE FROM {table}", ()) for table in _TABLES_TO_WIPE],
+            *[(f"DELETE FROM {table}", ()) for table in await _present(ctx, _TABLES_TO_WIPE)],
             ("DELETE FROM sqlite_sequence", ()),
             (
                 """

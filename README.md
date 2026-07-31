@@ -15,7 +15,7 @@ The agent knows how it is built. It does not know it is being watched.
 |---|---|---|
 | `foreground` | Talks to you | On your message |
 | `person` | Updates its model of you | After each exchange |
-| `background` | Continues unresolved thoughts, tests weak associations | Idle |
+| `background` | Continues unresolved thoughts, tests unconnected concept pairs | Idle |
 | `selfmodel` | Updates what it believes about itself | Idle |
 | `consolidation` | Dream cycle, and reorientation after a gap | Idle / on wake |
 
@@ -38,12 +38,28 @@ between the chat model and the embedding model constantly — so under JIT they 
 other on every turn. Manually loaded models are exempt from both Auto-Evict and idle TTL:
 
 ```powershell
+# -c sets the loaded context length; it must match lmstudio.context_length in config.yaml
+# --gpu max offloads every layer it can; -y accepts the defaults without prompting
 lms load qwen3.5-9b-uncensored-hauhaucs-aggressive -c 16384 --gpu max -y
 lms load text-embedding-nomic-embed-text-v1.5@q8_0 -y
 lms ps          # the TTL column should be empty for both
 ```
 
 Omitting `--ttl` means no TTL, so nothing unloads while the agent is idle or dormant.
+
+To free the VRAM again — stop the harness first, or its next call will fail with no model
+loaded:
+
+```powershell
+lms unload qwen3.5-9b-uncensored-hauhaucs-aggressive
+lms unload text-embedding-nomic-embed-text-v1.5@q8_0
+
+lms unload --all   # both at once, plus anything else LM Studio is holding
+```
+
+Unloading is safe at any time: nothing the agent knows lives in the model. Its memories,
+concept graph, and context windows are all in SQLite, so it picks up where it left off
+once the models are loaded again.
 
 ## Running it
 

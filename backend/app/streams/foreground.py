@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..events import FOREGROUND
+from ..graph import format_graph
 from ..memory import format_memories
 from ..persistence import elapsed_description
 from ..prompts import foreground_prompt
@@ -26,8 +27,11 @@ class ForegroundStream(Stream):
         if memories:
             user_block = f"{message}\n\n[what surfaced in your memory]\n{format_memories(memories)}"
 
+        concept_ids = await self.ctx.graph.concepts_for_memories([m["id"] for m in memories])
+        graph_view = format_graph(await self.ctx.graph.neighbourhood(concept_ids))
+
         parsed, raw, meta = await self.call(
-            system=foreground_prompt(self_model, person_model, elapsed),
+            system=foreground_prompt(self_model, person_model, elapsed, graph_view),
             user=user_block,
             schema=FOREGROUND_SCHEMA,
             coerce=coerce_foreground,
@@ -50,10 +54,13 @@ class ForegroundStream(Stream):
         for fact in parsed["worth_remembering"]:
             memory_id = await self.ctx.memory.store(
                 fact, kind="episodic", importance=0.6, source_event_id=event.id,
-                associate_with=[m["id"] for m in memories],
+                concepts=parsed["concepts"], links=parsed["links"],
             )
             if memory_id:
                 stored.append(memory_id)
+        if not stored:
+            # Nothing was worth keeping verbatim, but what it was about still is.
+            await self.ctx.graph.ingest(parsed["concepts"], parsed["links"], source_event_id=event.id)
 
         if parsed["internal_note"]:
             await self.emit(

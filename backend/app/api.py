@@ -135,6 +135,10 @@ def create_app(config_path: str | None = None) -> FastAPI:
     async def memory(limit: int = 100) -> dict[str, Any]:
         return {"stats": await ctx.memory.stats(), "memories": await ctx.memory.recent(limit)}
 
+    @app.get("/api/graph")
+    async def graph(limit: int = 150) -> dict[str, Any]:
+        return {**await ctx.graph.snapshot(limit), "stats": await ctx.graph.stats()}
+
     @app.get("/api/notes")
     async def notes() -> dict[str, Any]:
         return {"notes": await ctx.scratchpad.all_notes()}

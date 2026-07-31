@@ -10,6 +10,7 @@ from .config import Config
 from .context import estimate_tokens
 from .db import Database, parse_ts, utcnow
 from .events import ALL_STREAMS, EventBus, EventLog, log_system_event
+from .graph import ConceptGraph
 from .lmstudio import LMStudioClient, ModelInfo
 from .memory import MemoryStore
 from .persistence import ACTIVE, DORMANT, IDLE_THINKING, StateStore
@@ -32,7 +33,8 @@ class Cognition:
         self.log = EventLog(self.db, self.bus)
         self.state = StateStore(self.db)
         self.client = LMStudioClient(config.lmstudio)
-        self.memory = MemoryStore(self.db, self.client, config.memory)
+        self.graph = ConceptGraph(self.db, config.memory)
+        self.memory = MemoryStore(self.db, self.client, config.memory, self.graph)
         self.scratchpad = Scratchpad(self.db, config.scratchpad)
 
         self.chat_model: str | None = None
