@@ -28,6 +28,9 @@ lifecycle:
   backoff_seconds: [30, 60, 120, 300]
   active_tick_seconds: 20     # background cadence while you are actively talking
   max_inflight: 1             # LM Studio serialises anyway; never exceed this
+  # The self-model revises itself once this many new events exist to revise from,
+  # in any mode. Waiting for idle meant it never ran during a long conversation.
+  selfmodel_every_events: 12
 
 memory:
   decay_per_tick: 0.02

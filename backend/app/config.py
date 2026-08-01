@@ -37,6 +37,7 @@ class LifecycleConfig:
     backoff_seconds: list[int] = field(default_factory=lambda: [30, 60, 120, 300])
     active_tick_seconds: int = 20
     max_inflight: int = 1
+    selfmodel_every_events: int = 12
 
 
 @dataclass

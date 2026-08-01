@@ -13,8 +13,24 @@ from .base import Stream
 class SelfModelStream(Stream):
     name = SELFMODEL
 
+    async def due(self) -> bool:
+        """True once enough new activity has accumulated to be worth reflecting on."""
+        pending = await self.ctx.db.fetch_value(
+            "SELECT COUNT(*) FROM cognitive_events WHERE id > ? AND stream != ?",
+            (await self._watermark(), self.name),
+            default=0,
+        )
+        return int(pending) >= self.ctx.config.lifecycle.selfmodel_every_events
+
+    async def _watermark(self) -> int:
+        """Last event this stream has already looked at. Persisted, so a restart mid-
+        conversation does not make it re-read everything or skip anything."""
+        state = await self.ctx.state.get_stream_state(self.name)
+        return int((state.suspended_payload or {}).get("last_event_id") or 0)
+
     async def tick(self) -> dict[str, Any] | None:
-        recent = await self._recent_activity()
+        watermark = await self._watermark()
+        recent, latest = await self._recent_activity(watermark)
         if not recent.strip():
             return None
         current = await self.ctx.state.get_self_model()
@@ -30,6 +46,7 @@ class SelfModelStream(Stream):
 
         observation = as_str(parsed.get("observation"))
         next_action = as_str(parsed.get("next_action"), "keep_thinking")
+        await self.checkpoint(suspended_payload={"last_event_id": latest})
         if not parsed.get("changed"):
             await self.emit("no_change", observation or "Nothing new about myself.", importance=0.15)
             return {"changed": False, "next_action": next_action}
@@ -54,11 +71,15 @@ class SelfModelStream(Stream):
         )
         return {"changed": True, "version": version, "next_action": next_action}
 
-    async def _recent_activity(self) -> str:
+    async def _recent_activity(self, since: int) -> tuple[str, int]:
+        """Only what it has not already reflected on, newest 25 at most."""
         rows = await self.ctx.db.fetch_all(
-            "SELECT stream, type, content FROM cognitive_events"
-            " WHERE stream != ? ORDER BY id DESC LIMIT 25",
-            (self.name,),
+            "SELECT id, stream, type, content FROM cognitive_events"
+            " WHERE id > ? AND stream != ? ORDER BY id DESC LIMIT 25",
+            (since, self.name),
         )
+        if not rows:
+            return "", since
+        latest = max(int(r["id"]) for r in rows)
         lines = [f"[{r['stream']}/{r['type']}] {str(r['content'])[:300]}" for r in reversed(rows)]
-        return "\n".join(lines)
+        return "\n".join(lines), latest

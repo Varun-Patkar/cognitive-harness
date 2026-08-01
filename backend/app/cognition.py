@@ -175,11 +175,12 @@ class Cognition:
             await self.memory.decay()
             if "background" not in paused:
                 ran["background"] = await self._safely(self.background.tick)
-            if mode == IDLE_THINKING:
-                if "selfmodel" not in paused:
-                    ran["selfmodel"] = await self._safely(self.selfmodel.tick)
-                if "consolidation" not in paused:
-                    ran["consolidation"] = await self._safely(self.consolidation.dream)
+            # The self-model runs on evidence, not on idleness: gating it on
+            # IDLE_THINKING meant a long conversation never produced a single revision.
+            if "selfmodel" not in paused and await self.selfmodel.due():
+                ran["selfmodel"] = await self._safely(self.selfmodel.tick)
+            if mode == IDLE_THINKING and "consolidation" not in paused:
+                ran["consolidation"] = await self._safely(self.consolidation.dream)
         await self.state.update_harness(last_tick_at=utcnow())
         return ran
 
